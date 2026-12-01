@@ -1,0 +1,1471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>LAST OUTPOST 3D — Zombie Outbreak & Barricade Defense</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body, html {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0b0e14; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      color: #f1f5f9;
+    }
+    #gameCanvas { display: block; width: 100vw; height: 100vh; }
+
+    /* HUD */
+    #hud {
+      position: fixed; inset: 0; pointer-events: none;
+      display: none; flex-direction: column; justify-content: space-between;
+      padding: 18px 24px;
+    }
+    .hud-top {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 16px;
+    }
+    .panel {
+      background: rgba(13, 18, 28, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      backdrop-filter: blur(6px);
+      border-radius: 10px;
+      padding: 10px 16px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    }
+    .wave-badge {
+      font-size: 13px; text-transform: uppercase; letter-spacing: 1.5px; color: #f59e0b; font-weight: 700;
+    }
+    .wave-title { font-size: 24px; font-weight: 800; color: #fff; }
+    .sub-stat { font-size: 13px; color: #94a3b8; margin-top: 2px; }
+
+    .scrap-box { text-align: right; }
+    .scrap-val { font-size: 24px; font-weight: 800; color: #38bdf8; }
+    .score-val { font-size: 14px; color: #cbd5e1; }
+
+    /* Center Crosshair & Prompts */
+    #crosshair {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 24px; height: 24px; pointer-events: none; display: none;
+    }
+    #crosshair::before, #crosshair::after {
+      content: ''; position: absolute; background: rgba(255, 255, 255, 0.85);
+      box-shadow: 0 0 4px #000;
+    }
+    #crosshair::before { top: 11px; left: 2px; width: 20px; height: 2px; }
+    #crosshair::after { left: 11px; top: 2px; width: 2px; height: 20px; }
+    #hitMarker {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(45deg);
+      width: 18px; height: 18px; pointer-events: none; opacity: 0; transition: opacity 0.08s;
+    }
+    #hitMarker::before, #hitMarker::after {
+      content: ''; position: absolute; background: #ef4444;
+    }
+    #hitMarker::before { top: 8px; left: 0; width: 18px; height: 2px; }
+    #hitMarker::after { left: 8px; top: 0; width: 2px; height: 18px; }
+
+    #actionPrompt {
+      position: fixed; bottom: 130px; left: 50%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.92); border: 1px solid #f59e0b;
+      color: #fef3c7; padding: 8px 18px; border-radius: 20px;
+      font-size: 14px; font-weight: 700; letter-spacing: 0.4px;
+      display: none; pointer-events: none;
+      box-shadow: 0 4px 16px rgba(245, 158, 11, 0.3);
+    }
+
+    #banner {
+      position: fixed; top: 22%; left: 50%; transform: translateX(-50%);
+      font-size: 32px; font-weight: 900; letter-spacing: 2px; text-transform: uppercase;
+      color: #fbbf24; text-shadow: 0 4px 20px rgba(0,0,0,0.9);
+      opacity: 0; transition: opacity 0.3s; pointer-events: none; text-align: center;
+    }
+
+    /* Bottom HUD */
+    .hud-bottom {
+      display: flex; justify-content: space-between; align-items: flex-end; gap: 16px;
+    }
+    .bars { width: 280px; }
+    .bar-row { margin-bottom: 8px; }
+    .bar-label {
+      display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; margin-bottom: 3px;
+    }
+    .bar-track {
+      width: 100%; height: 10px; background: rgba(30, 41, 59, 0.9);
+      border-radius: 6px; overflow: hidden; border: 1px solid rgba(255,255,255,0.1);
+    }
+    .bar-fill { height: 100%; transition: width 0.15s; }
+    #hpFill { background: linear-gradient(90deg, #ef4444, #22c55e); width: 100%; }
+    #coreFill { background: linear-gradient(90deg, #0284c7, #38bdf8); width: 100%; }
+
+    .weapons-bar {
+      display: flex; gap: 8px;
+    }
+    .w-slot {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 8px; padding: 8px 12px; min-width: 115px;
+      transition: all 0.15s;
+    }
+    .w-slot.active {
+      border-color: #38bdf8; background: rgba(14, 116, 144, 0.35);
+      transform: translateY(-4px);
+    }
+    .w-slot.locked { opacity: 0.55; }
+    .w-key { font-size: 11px; color: #94a3b8; font-weight: 700; }
+    .w-name { font-size: 13px; font-weight: 800; color: #fff; margin: 2px 0; }
+    .w-lvl { font-size: 11px; color: #fbbf24; font-weight: 700; }
+
+    .ammo-box { text-align: right; min-width: 150px; }
+    .ammo-count { font-size: 28px; font-weight: 900; color: #fff; }
+    .ammo-sub { font-size: 12px; color: #94a3b8; }
+
+    /* Overlays */
+    .overlay {
+      position: fixed; inset: 0;
+      background: radial-gradient(circle at center, rgba(15, 23, 42, 0.85), rgba(5, 8, 15, 0.96));
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 24px; z-index: 20;
+    }
+    .overlay h1 {
+      font-size: clamp(34px, 6vw, 62px); font-weight: 900; letter-spacing: 3px;
+      background: linear-gradient(135deg, #f8fafc 20%, #f59e0b 60%, #ef4444 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      margin-bottom: 10px;
+    }
+    .overlay p {
+      max-width: 620px; color: #cbd5e1; font-size: 16px; line-height: 1.55; margin-bottom: 24px;
+    }
+    .controls-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 10px; max-width: 720px; width: 100%; margin-bottom: 28px;
+    }
+    .ctrl-card {
+      background: rgba(30, 41, 59, 0.65); border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 8px; padding: 10px 12px; font-size: 13px; color: #e2e8f0;
+    }
+    .ctrl-card b { color: #38bdf8; display: block; margin-bottom: 2px; font-size: 12px; text-transform: uppercase; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #f59e0b, #ea580c);
+      color: #fff; border: none; border-radius: 10px;
+      padding: 15px 40px; font-size: 18px; font-weight: 800; letter-spacing: 1px;
+      cursor: pointer; box-shadow: 0 10px 28px rgba(234, 88, 12, 0.45);
+      transition: transform 0.15s, filter 0.15s;
+    }
+    .btn-primary:hover { transform: scale(1.04); filter: brightness(1.1); }
+
+    #damageFlash {
+      position: fixed; inset: 0; pointer-events: none;
+      background: radial-gradient(circle, transparent 55%, rgba(220, 38, 38, 0.55) 100%);
+      opacity: 0; transition: opacity 0.15s;
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="gameCanvas"></canvas>
+  <div id="damageFlash"></div>
+  <div id="crosshair"></div>
+  <div id="hitMarker"></div>
+  <div id="actionPrompt"></div>
+  <div id="banner"></div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="hud-top">
+      <div class="panel">
+        <div class="wave-badge" id="phaseText">OUTPOST PERIMETER</div>
+        <div class="wave-title" id="waveText">WAVE 1</div>
+        <div class="sub-stat" id="zombiesLeftText">Zombies Remaining: 0</div>
+      </div>
+
+      <div class="panel scrap-box">
+        <div class="scrap-val">⚙ <span id="scrapText">120</span> SCRAP</div>
+        <div class="score-val">Kills: <span id="killsText">0</span> | Score: <span id="scoreText">0</span></div>
+        <div class="sub-stat">[U] Upgrade Gun | [B] Medkit + Ammo (60)</div>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="panel bars">
+        <div class="bar-row">
+          <div class="bar-label"><span>SURVIVOR HP</span><span id="hpNum">100 / 100</span></div>
+          <div class="bar-track"><div class="bar-fill" id="hpFill"></div></div>
+        </div>
+        <div class="bar-row" style="margin-bottom:0;">
+          <div class="bar-label"><span>GENERATOR CORE</span><span id="coreNum">500 / 500</span></div>
+          <div class="bar-track"><div class="bar-fill" id="coreFill"></div></div>
+        </div>
+      </div>
+
+      <div class="weapons-bar" id="weaponsBar">
+        <div class="w-slot active" data-idx="0">
+          <div class="w-key">[1] RIFLE</div>
+          <div class="w-name">M4 Carbine</div>
+          <div class="w-lvl" id="lvl0">LVL 1</div>
+        </div>
+        <div class="w-slot locked" data-idx="1">
+          <div class="w-key">[2] SHOTGUN</div>
+          <div class="w-name">Breacher-12</div>
+          <div class="w-lvl" id="lvl1">LOCKED (150)</div>
+        </div>
+        <div class="w-slot locked" data-idx="2">
+          <div class="w-key">[3] RAILGUN</div>
+          <div class="w-name">Volt Piercer</div>
+          <div class="w-lvl" id="lvl2">LOCKED (300)</div>
+        </div>
+        <div class="w-slot locked" data-idx="3">
+          <div class="w-key">[4] PLASMA</div>
+          <div class="w-name">Hellfire AoE</div>
+          <div class="w-lvl" id="lvl3">LOCKED (500)</div>
+        </div>
+      </div>
+
+      <div class="panel ammo-box">
+        <div class="ammo-count" id="ammoText">30 / 30</div>
+        <div class="ammo-sub" id="weaponHint">[R] Reload • [U] Upgrade (100)</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- START SCREEN -->
+  <div class="overlay" id="startScreen">
+    <h1>LAST OUTPOST 3D</h1>
+    <p>
+      Hold the fortified checkpoint against escalating zombie hordes. Repair timber &amp; steel barricades,
+      deploy automated laser sentry turrets, scavenge scrap drops, and upgrade your 4-tier arsenal before the Generator Core falls.
+    </p>
+    <div class="controls-grid">
+      <div class="ctrl-card"><b>Move &amp; Dash</b>WASD / Arrows • Shift Dash</div>
+      <div class="ctrl-card"><b>Aim &amp; Fire</b>Mouse / Q-E Rotate • Click / Space</div>
+      <div class="ctrl-card"><b>Barricades &amp; Turrets</b>[F] Repair Wall • [T] Build/Upgrade Turret</div>
+      <div class="ctrl-card"><b>Arsenal &amp; Supplies</b>[1-4] Weapons • [U] Upgrade • [B] Heal</div>
+    </div>
+    <button class="btn-primary" id="startBtn">DEPLOY TO OUTPOST</button>
+  </div>
+
+  <!-- GAME OVER SCREEN -->
+  <div class="overlay" id="gameOverScreen" style="display:none;">
+    <h1>OUTPOST OVERRUN</h1>
+    <p id="finalStats">You survived 0 waves and eliminated 0 zombies.</p>
+    <button class="btn-primary" id="restartBtn">PLAY AGAIN</button>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    // ==========================================
+    // PROCEDURAL WEB AUDIO SYNTHESIZER
+    // ==========================================
+    const AudioSys = {
+      ctx: null,
+      init() {
+        if (!this.ctx) {
+          this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+      },
+      playTone(freq, endFreq, duration, type = 'sawtooth', vol = 0.14) {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      },
+      noise(duration, vol = 0.2, filterFreq = 900) {
+        if (!this.ctx) return;
+        const bufferSize = this.ctx.sampleRate * duration;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+        const src = this.ctx.createBufferSource();
+        src.buffer = buffer;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = filterFreq;
+        const gain = this.ctx.createGain();
+        const now = this.ctx.currentTime;
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        src.start(now);
+      },
+      shoot(weaponIdx) {
+        if (weaponIdx === 0) {
+          this.playTone(460, 110, 0.09, 'sawtooth', 0.12);
+          this.noise(0.06, 0.12, 1800);
+        } else if (weaponIdx === 1) {
+          this.playTone(220, 55, 0.18, 'square', 0.18);
+          this.noise(0.16, 0.25, 1100);
+        } else if (weaponIdx === 2) {
+          this.playTone(1200, 180, 0.22, 'sine', 0.18);
+          this.playTone(620, 90, 0.22, 'sawtooth', 0.12);
+        } else {
+          this.playTone(300, 65, 0.28, 'triangle', 0.2);
+          this.noise(0.22, 0.22, 700);
+        }
+      },
+      turret() {
+        this.playTone(780, 260, 0.06, 'square', 0.06);
+      },
+      explosion() {
+        this.noise(0.45, 0.35, 420);
+        this.playTone(130, 28, 0.42, 'sawtooth', 0.24);
+      },
+      pickup() {
+        this.playTone(540, 880, 0.11, 'sine', 0.12);
+      },
+      build() {
+        this.playTone(260, 520, 0.16, 'triangle', 0.16);
+      },
+      waveStart() {
+        this.playTone(180, 140, 0.5, 'sawtooth', 0.16);
+        setTimeout(() => this.playTone(150, 110, 0.6, 'sawtooth', 0.16), 250);
+      }
+    };
+
+    // ==========================================
+    // THREE.JS SCENE & LIGHTING SETUP
+    // ==========================================
+    const canvas = document.getElementById('gameCanvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x162032);
+    scene.fog = new THREE.FogExp2(0x162032, 0.013);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 180);
+
+    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1e293b, 0.85);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfde68a, 1.15);
+    dirLight.position.set(28, 45, 22);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 2048;
+    dirLight.shadow.mapSize.height = 2048;
+    dirLight.shadow.camera.near = 5;
+    dirLight.shadow.camera.far = 120;
+    const d = 42;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
+
+    const coreLight = new THREE.PointLight(0x38bdf8, 2.2, 22);
+    coreLight.position.set(0, 3.5, 0);
+    scene.add(coreLight);
+
+    // ==========================================
+    // ARENA ENVIRONMENT
+    // ==========================================
+    const groundGeo = new THREE.PlaneGeometry(130, 130);
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x262d38, roughness: 0.9 });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // Road Cross Markings
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x1b2028, roughness: 0.95 });
+    const roadNS = new THREE.Mesh(new THREE.PlaneGeometry(16, 130), roadMat);
+    roadNS.rotation.x = -Math.PI / 2;
+    roadNS.position.y = 0.02;
+    roadNS.receiveShadow = true;
+    scene.add(roadNS);
+
+    const roadEW = new THREE.Mesh(new THREE.PlaneGeometry(130, 16), roadMat);
+    roadEW.rotation.x = -Math.PI / 2;
+    roadEW.position.y = 0.02;
+    roadEW.receiveShadow = true;
+    scene.add(roadEW);
+
+    // Outpost Compound Pad
+    const padMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(13.5, 14, 0.25, 32),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75 })
+    );
+    padMesh.position.y = 0.12;
+    padMesh.receiveShadow = true;
+    scene.add(padMesh);
+
+    // Central Generator Core
+    const coreGroup = new THREE.Group();
+    const coreBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.1, 2.5, 1.2, 16),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.3 })
+    );
+    coreBase.position.y = 0.6;
+    coreBase.castShadow = true;
+    coreGroup.add(coreBase);
+
+    const coreCrystal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(1.15, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 1.4, roughness: 0.2
+      })
+    );
+    coreCrystal.position.y = 2.6;
+    coreGroup.add(coreCrystal);
+    scene.add(coreGroup);
+
+    // Surrounding Ruined City Buildings (Visual Framing)
+    const bldgMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+    const bldgCoords = [
+      [-32, -32, 18, 22, 18], [32, -32, 20, 26, 18],
+      [-32, 32, 18, 20, 20], [32, 32, 22, 24, 18],
+      [-36, 0, 14, 16, 14], [36, 0, 14, 18, 14],
+      [0, -36, 14, 15, 14], [0, 36, 14, 17, 14]
+    ];
+    bldgCoords.forEach(([x, z, w, h, d]) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bldgMat);
+      m.position.set(x, h / 2, z);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      scene.add(m);
+    });
+
+    // ==========================================
+    // BARRICADES, TURRET PADS & FUEL BARRELS
+    // ==========================================
+    const barricades = [];
+    const barricadeSpecs = [
+      { x: 0, z: -12.5, rotY: 0 },
+      { x: 0, z: 12.5, rotY: 0 },
+      { x: -12.5, z: 0, rotY: Math.PI / 2 },
+      { x: 12.5, z: 0, rotY: Math.PI / 2 }
+    ];
+
+    barricadeSpecs.forEach((spec, idx) => {
+      const group = new THREE.Group();
+      group.position.set(spec.x, 0, spec.z);
+      group.rotation.y = spec.rotY;
+
+      const beam1 = new THREE.Mesh(
+        new THREE.BoxGeometry(7.2, 0.55, 0.55),
+        new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8 })
+      );
+      beam1.position.y = 0.65;
+      beam1.castShadow = true;
+
+      const beam2 = new THREE.Mesh(
+        new THREE.BoxGeometry(7.2, 0.55, 0.55),
+        new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.7 })
+      );
+      beam2.position.y = 1.45;
+      beam2.castShadow = true;
+
+      const postL = new THREE.Mesh(
+        new THREE.BoxGeometry(0.65, 2.0, 0.65),
+        new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.5 })
+      );
+      postL.position.set(-3.4, 1.0, 0);
+      const postR = postL.clone();
+      postR.position.set(3.4, 1.0, 0);
+
+      group.add(beam1, beam2, postL, postR);
+      scene.add(group);
+
+      barricades.push({
+        id: idx,
+        x: spec.x,
+        z: spec.z,
+        rotY: spec.rotY,
+        hp: 250,
+        maxHp: 250,
+        level: 1,
+        mesh: group,
+        beams: [beam1, beam2]
+      });
+    });
+
+    // 4 Sentry Turret Pads
+    const turretPads = [];
+    const padCoords = [
+      { x: -7.5, z: -7.5 },
+      { x: 7.5, z: -7.5 },
+      { x: -7.5, z: 7.5 },
+      { x: 7.5, z: 7.5 }
+    ];
+
+    padCoords.forEach((pos, idx) => {
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.2, 1.4, 0.4, 16),
+        new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.6 })
+      );
+      base.position.set(pos.x, 0.35, pos.z);
+      base.receiveShadow = true;
+      scene.add(base);
+
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(1.25, 1.5, 24),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(pos.x, 0.27, pos.z);
+      scene.add(ring);
+
+      turretPads.push({
+        id: idx,
+        x: pos.x,
+        z: pos.z,
+        level: 0,
+        cooldown: 0,
+        headMesh: null
+      });
+    });
+
+    function buildTurretMesh(pad) {
+      if (pad.headMesh) scene.remove(pad.headMesh);
+      const g = new THREE.Group();
+      g.position.set(pad.x, 0.55, pad.z);
+
+      const stand = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.45, 0.65, 1.1, 12),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7 })
+      );
+      stand.position.y = 0.55;
+      g.add(stand);
+
+      const turretHead = new THREE.Group();
+      turretHead.position.y = 1.25;
+
+      const boxColor = pad.level === 1 ? 0x38bdf8 : pad.level === 2 ? 0xf59e0b : 0xef4444;
+      const housing = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.65, 1.2),
+        new THREE.MeshStandardMaterial({ color: boxColor, metalness: 0.5, roughness: 0.3 })
+      );
+      turretHead.add(housing);
+
+      const barrel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.12, 0.14, 1.25, 8),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8 })
+      );
+      barrel.rotation.x = Math.PI / 2;
+      barrel.position.set(0, 0, 0.9);
+      turretHead.add(barrel);
+
+      g.add(turretHead);
+      scene.add(g);
+      pad.headMesh = g;
+      pad.rotator = turretHead;
+    }
+
+    // Explosive Barrels
+    let barrels = [];
+    function spawnBarrels() {
+      barrels.forEach(b => scene.remove(b.mesh));
+      barrels = [];
+      const coords = [
+        [-5, -20], [6, -22], [-21, -5], [22, 6], [-6, 21], [5, 23]
+      ];
+      coords.forEach(([x, z]) => {
+        const mesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.65, 0.65, 1.7, 14),
+          new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 })
+        );
+        mesh.position.set(x, 0.85, z);
+        mesh.castShadow = true;
+        scene.add(mesh);
+        barrels.push({ x, z, hp: 35, mesh });
+      });
+    }
+
+    // ==========================================
+    // PLAYER & WEAPONS
+    // ==========================================
+    const playerGroup = new THREE.Group();
+    const bodyMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45, 0.5, 1.35, 12),
+      new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.5 })
+    );
+    bodyMesh.position.y = 0.95;
+    bodyMesh.castShadow = true;
+    playerGroup.add(bodyMesh);
+
+    const headMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.36, 12, 12),
+      new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.5 })
+    );
+    headMesh.position.y = 1.9;
+    headMesh.castShadow = true;
+    playerGroup.add(headMesh);
+
+    const gunMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.22, 1.1),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8 })
+    );
+    gunMesh.position.set(0.42, 1.25, 0.45);
+    playerGroup.add(gunMesh);
+    scene.add(playerGroup);
+
+    const WEAPONS = [
+      { name: 'M4 Carbine', unlocked: true, unlockCost: 0, level: 1, dmg: 26, rate: 0.13, mag: 32, maxMag: 32, spread: 0.03, pellets: 1, speed: 58, color: 0xfbbf24 },
+      { name: 'Breacher-12', unlocked: false, unlockCost: 150, level: 1, dmg: 22, rate: 0.58, mag: 8, maxMag: 8, spread: 0.18, pellets: 6, speed: 48, color: 0xf97316 },
+      { name: 'Volt Piercer', unlocked: false, unlockCost: 300, level: 1, dmg: 115, rate: 0.65, mag: 6, maxMag: 6, spread: 0.005, pellets: 1, speed: 85, pierce: true, color: 0x38bdf8 },
+      { name: 'Hellfire AoE', unlocked: false, unlockCost: 500, level: 1, dmg: 145, rate: 0.85, mag: 4, maxMag: 4, spread: 0.02, pellets: 1, speed: 42, explosive: true, color: 0xef4444 }
+    ];
+
+    const state = {
+      running: false,
+      wave: 1,
+      scrap: 120,
+      kills: 0,
+      score: 0,
+      coreHp: 500,
+      coreMaxHp: 500,
+      player: {
+        x: 0, z: 4, yaw: 0, pitch: 0.12,
+        hp: 100, maxHp: 100,
+        speed: 11,
+        dashCd: 0,
+        weaponIdx: 0,
+        fireCd: 0,
+        reloading: 0
+      },
+      zombiesToSpawn: 0,
+      spawnTimer: 0,
+      wavePause: 0,
+      pointerLocked: false
+    };
+
+    let zombies = [];
+    let bullets = [];
+    let enemyProjectiles = [];
+    let pickups = [];
+    let particles = [];
+
+    // ==========================================
+    // INPUT HANDLING
+    // ==========================================
+    const keys = {};
+    let mouseDown = false;
+
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (!state.running) return;
+
+      if (e.code === 'Digit1') selectOrBuyWeapon(0);
+      if (e.code === 'Digit2') selectOrBuyWeapon(1);
+      if (e.code === 'Digit3') selectOrBuyWeapon(2);
+      if (e.code === 'Digit4') selectOrBuyWeapon(3);
+      if (e.code === 'KeyR') triggerReload();
+      if (e.code === 'KeyU') upgradeCurrentWeapon();
+      if (e.code === 'KeyB') buySupplyPack();
+      if (e.code === 'KeyF') interactBarricade();
+      if (e.code === 'KeyT') interactTurret();
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') triggerDash();
+    });
+
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    window.addEventListener('mousedown', (e) => {
+      if (!state.running) return;
+      if (e.button === 0) {
+        mouseDown = true;
+        if (!state.pointerLocked && canvas.requestPointerLock) {
+          canvas.requestPointerLock();
+        }
+      }
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) mouseDown = false;
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      state.pointerLocked = (document.pointerLockElement === canvas);
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!state.running) return;
+      if (state.pointerLocked) {
+        state.player.yaw -= e.movementX * 0.0024;
+        state.player.pitch = Math.max(-0.25, Math.min(0.65, state.player.pitch + e.movementY * 0.002));
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // ==========================================
+    // GAMEPLAY ACTIONS & UPGRADES
+    // ==========================================
+    function showBanner(text, color = '#fbbf24') {
+      const b = document.getElementById('banner');
+      b.textContent = text;
+      b.style.color = color;
+      b.style.opacity = '1';
+      clearTimeout(b._t);
+      b._t = setTimeout(() => { b.style.opacity = '0'; }, 2200);
+    }
+
+    function flashDamage() {
+      const f = document.getElementById('damageFlash');
+      f.style.opacity = '1';
+      clearTimeout(f._t);
+      f._t = setTimeout(() => { f.style.opacity = '0'; }, 160);
+    }
+
+    function triggerDash() {
+      const p = state.player;
+      if (p.dashCd > 0) return;
+      p.dashCd = 1.3;
+      const forwardX = -Math.sin(p.yaw);
+      const forwardZ = -Math.cos(p.yaw);
+      p.x = Math.max(-28, Math.min(28, p.x + forwardX * 5.2));
+      p.z = Math.max(-28, Math.min(28, p.z + forwardZ * 5.2));
+      AudioSys.playTone(320, 620, 0.14, 'sine', 0.14);
+    }
+
+    function selectOrBuyWeapon(idx) {
+      const w = WEAPONS[idx];
+      if (w.unlocked) {
+        state.player.weaponIdx = idx;
+        state.player.reloading = 0;
+        updateHUD();
+        return;
+      }
+      if (state.scrap >= w.unlockCost) {
+        state.scrap -= w.unlockCost;
+        w.unlocked = true;
+        state.player.weaponIdx = idx;
+        AudioSys.build();
+        showBanner(`UNLOCKED ${w.name.toUpperCase()}!`, '#38bdf8');
+        updateHUD();
+      } else {
+        showBanner(`NEED ${w.unlockCost} SCRAP`, '#ef4444');
+      }
+    }
+
+    function upgradeCurrentWeapon() {
+      const w = WEAPONS[state.player.weaponIdx];
+      const cost = 100 * w.level;
+      if (state.scrap < cost) {
+        showBanner(`NEED ${cost} SCRAP TO UPGRADE`, '#ef4444');
+        return;
+      }
+      state.scrap -= cost;
+      w.level++;
+      w.dmg = Math.round(w.dmg * 1.28);
+      w.maxMag = Math.round(w.maxMag * 1.15);
+      w.mag = w.maxMag;
+      AudioSys.build();
+      showBanner(`${w.name.toUpperCase()} UPGRADED TO LVL ${w.level}!`, '#fbbf24');
+      updateHUD();
+    }
+
+    function buySupplyPack() {
+      if (state.scrap < 60) {
+        showBanner('NEED 60 SCRAP FOR SUPPLIES', '#ef4444');
+        return;
+      }
+      state.scrap -= 60;
+      state.player.hp = state.player.maxHp;
+      state.coreHp = Math.min(state.coreMaxHp, state.coreHp + 100);
+      WEAPONS.forEach(w => { w.mag = w.maxMag; });
+      AudioSys.pickup();
+      showBanner('MEDKIT + CORE REPAIR + FULL AMMO!', '#22c55e');
+      updateHUD();
+    }
+
+    function triggerReload() {
+      const w = WEAPONS[state.player.weaponIdx];
+      if (w.mag === w.maxMag || state.player.reloading > 0) return;
+      state.player.reloading = 1.05;
+      AudioSys.playTone(250, 420, 0.2, 'triangle', 0.1);
+    }
+
+    function getNearestBarricade(maxDist = 4.2) {
+      let best = null, bestD = maxDist;
+      barricades.forEach(b => {
+        const d = Math.hypot(state.player.x - b.x, state.player.z - b.z);
+        if (d < bestD) { bestD = d; best = b; }
+      });
+      return best;
+    }
+
+    function getNearestTurretPad(maxDist = 3.8) {
+      let best = null, bestD = maxDist;
+      turretPads.forEach(t => {
+        const d = Math.hypot(state.player.x - t.x, state.player.z - t.z);
+        if (d < bestD) { bestD = d; best = t; }
+      });
+      return best;
+    }
+
+    function interactBarricade() {
+      const b = getNearestBarricade();
+      if (!b) return;
+      if (b.hp < b.maxHp) {
+        if (state.scrap < 25) { showBanner('NEED 25 SCRAP TO REPAIR', '#ef4444'); return; }
+        state.scrap -= 25;
+        b.hp = Math.min(b.maxHp, b.hp + 130);
+        b.mesh.visible = true;
+        AudioSys.build();
+        showBanner('BARRICADE REPAIRED!', '#22c55e');
+      } else if (b.level < 3) {
+        const cost = 80 * b.level;
+        if (state.scrap < cost) { showBanner(`NEED ${cost} SCRAP TO REINFORCE`, '#ef4444'); return; }
+        state.scrap -= cost;
+        b.level++;
+        b.maxHp += 150;
+        b.hp = b.maxHp;
+        b.beams.forEach(bm => bm.material.color.setHex(b.level === 2 ? 0x64748b : 0x38bdf8));
+        AudioSys.build();
+        showBanner(`STEEL BARRICADE LVL ${b.level}!`, '#38bdf8');
+      }
+      updateHUD();
+    }
+
+    function interactTurret() {
+      const t = getNearestTurretPad();
+      if (!t || t.level >= 3) return;
+      const cost = t.level === 0 ? 100 : 140 * t.level;
+      if (state.scrap < cost) { showBanner(`NEED ${cost} SCRAP FOR TURRET`, '#ef4444'); return; }
+      state.scrap -= cost;
+      t.level++;
+      buildTurretMesh(t);
+      AudioSys.build();
+      showBanner(t.level === 1 ? 'AUTO-TURRET DEPLOYED!' : `TURRET UPGRADED TO LVL ${t.level}!`, '#38bdf8');
+      updateHUD();
+    }
+
+    // ==========================================
+    // COMBAT & PROJECTILES
+    // ==========================================
+    function firePlayerWeapon() {
+      const p = state.player;
+      const w = WEAPONS[p.weaponIdx];
+      if (p.fireCd > 0 || p.reloading > 0) return;
+      if (w.mag <= 0) { triggerReload(); return; }
+
+      w.mag--;
+      p.fireCd = w.rate;
+      AudioSys.shoot(p.weaponIdx);
+
+      const dirX = -Math.sin(p.yaw);
+      const dirZ = -Math.cos(p.yaw);
+
+      for (let i = 0; i < w.pellets; i++) {
+        const ang = p.yaw + (Math.random() - 0.5) * w.spread;
+        const vx = -Math.sin(ang) * w.speed;
+        const vz = -Math.cos(ang) * w.speed;
+        spawnBullet(p.x + dirX * 0.9, 1.35, p.z + dirZ * 0.9, vx, vz, w.dmg, w.color, !!w.pierce, !!w.explosive, true);
+      }
+      updateHUD();
+    }
+
+    function spawnBullet(x, y, z, vx, vz, dmg, color, pierce = false, explosive = false, fromPlayer = true) {
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(explosive ? 0.24 : 0.13, 6, 6),
+        new THREE.MeshBasicMaterial({ color })
+      );
+      mesh.position.set(x, y, z);
+      scene.add(mesh);
+      bullets.push({
+        x, y, z, vx, vz, dmg, pierce, explosive, fromPlayer,
+        life: 1.4, hitIds: new Set(), mesh
+      });
+    }
+
+    function triggerExplosion(x, z, radius, maxDmg) {
+      AudioSys.explosion();
+      spawnParticles(x, 1.1, z, 0xf97316, 22, 12);
+      zombies.forEach(zomb => {
+        const d = Math.hypot(zomb.x - x, zomb.z - z);
+        if (d <= radius) {
+          damageZombie(zomb, maxDmg * (1 - d / (radius * 1.2)));
+        }
+      });
+      barrels.forEach(b => {
+        if (b.hp > 0 && Math.hypot(b.x - x, b.z - z) <= radius) {
+          b.hp = 0;
+          scene.remove(b.mesh);
+          setTimeout(() => triggerExplosion(b.x, b.z, 8.5, 220), 60);
+        }
+      });
+    }
+
+    function spawnParticles(x, y, z, color, count = 8, speed = 6) {
+      for (let i = 0; i < count; i++) {
+        const m = new THREE.Mesh(
+          new THREE.BoxGeometry(0.18, 0.18, 0.18),
+          new THREE.MeshBasicMaterial({ color })
+        );
+        m.position.set(x, y, z);
+        scene.add(m);
+        const a = Math.random() * Math.PI * 2;
+        const s = (0.3 + Math.random() * 0.7) * speed;
+        particles.push({
+          mesh: m,
+          vx: Math.cos(a) * s,
+          vy: 2 + Math.random() * 5,
+          vz: Math.sin(a) * s,
+          life: 0.45 + Math.random() * 0.25
+        });
+      }
+    }
+
+    // ==========================================
+    // ZOMBIE WAVES & AI
+    // ==========================================
+    let nextZombieId = 1;
+    function startWave(wNum) {
+      state.wave = wNum;
+      state.zombiesToSpawn = 7 + wNum * 4;
+      state.spawnTimer = 0.5;
+      AudioSys.waveStart();
+      showBanner(`WAVE ${wNum} INCOMING!`, '#ef4444');
+
+      // Shift atmosphere slightly darker with waves
+      const nightFactor = Math.min(1, (wNum - 1) * 0.18);
+      const skyCol = new THREE.Color(0x162032).lerp(new THREE.Color(0x070a12), nightFactor);
+      scene.background = skyCol;
+      scene.fog.color = skyCol;
+      dirLight.intensity = 1.15 - nightFactor * 0.55;
+      updateHUD();
+    }
+
+    function spawnZombie() {
+      const side = Math.floor(Math.random() * 4);
+      let x = 0, z = 0;
+      const dist = 44 + Math.random() * 8;
+      const spread = (Math.random() - 0.5) * 26;
+      if (side === 0) { x = spread; z = -dist; }
+      else if (side === 1) { x = spread; z = dist; }
+      else if (side === 2) { x = -dist; z = spread; }
+      else { x = dist; z = spread; }
+
+      const roll = Math.random();
+      let type = 'shambler';
+      let hp = 55 + state.wave * 14;
+      let speed = 4.2 + Math.min(2.5, state.wave * 0.18);
+      let scale = 1.0;
+      let color = 0x4ade80;
+      let scrap = 14;
+      let dmg = 14;
+
+      if (state.wave >= 2 && roll > 0.72) {
+        type = 'runner';
+        hp = 42 + state.wave * 9;
+        speed = 7.6 + Math.min(2.4, state.wave * 0.2);
+        scale = 0.92;
+        color = 0xf43f5e;
+        scrap = 18;
+        dmg = 12;
+      } else if (state.wave >= 3 && roll > 0.55 && roll <= 0.72) {
+        type = 'spitter';
+        hp = 68 + state.wave * 12;
+        speed = 4.0;
+        scale = 1.05;
+        color = 0xa855f7;
+        scrap = 24;
+        dmg = 16;
+      } else if (state.wave >= 3 && roll <= 0.16) {
+        type = 'brute';
+        hp = 240 + state.wave * 55;
+        speed = 3.0;
+        scale = 1.55;
+        color = 0xd97706;
+        scrap = 45;
+        dmg = 30;
+      }
+
+      const g = new THREE.Group();
+      const torso = new THREE.Mesh(
+        new THREE.BoxGeometry(0.85 * scale, 1.3 * scale, 0.55 * scale),
+        new THREE.MeshStandardMaterial({ color, roughness: 0.7 })
+      );
+      torso.position.y = 0.95 * scale;
+      torso.castShadow = true;
+      g.add(torso);
+
+      const head = new THREE.Mesh(
+        new THREE.BoxGeometry(0.55 * scale, 0.55 * scale, 0.55 * scale),
+        new THREE.MeshStandardMaterial({ color: 0xd9f99d, roughness: 0.6 })
+      );
+      head.position.y = 1.88 * scale;
+      g.add(head);
+
+      // Arms reaching out
+      const armGeo = new THREE.BoxGeometry(0.22 * scale, 0.22 * scale, 0.85 * scale);
+      const armMat = new THREE.MeshStandardMaterial({ color });
+      const armL = new THREE.Mesh(armGeo, armMat);
+      armL.position.set(-0.52 * scale, 1.3 * scale, 0.45 * scale);
+      const armR = new THREE.Mesh(armGeo, armMat);
+      armR.position.set(0.52 * scale, 1.3 * scale, 0.45 * scale);
+      g.add(armL, armR);
+
+      g.position.set(x, 0, z);
+      scene.add(g);
+
+      zombies.push({
+        id: nextZombieId++,
+        type, x, z, hp, maxHp: hp, speed, scale, scrap, dmg,
+        atkCd: 0, mesh: g
+      });
+    }
+
+    function damageZombie(zomb, amount) {
+      zomb.hp -= amount;
+      const hm = document.getElementById('hitMarker');
+      hm.style.opacity = '1';
+      clearTimeout(hm._t);
+      hm._t = setTimeout(() => { hm.style.opacity = '0'; }, 90);
+
+      if (zomb.hp <= 0 && !zomb.dead) {
+        zomb.dead = true;
+        scene.remove(zomb.mesh);
+        state.kills++;
+        state.score += zomb.scrap * 10;
+        spawnParticles(zomb.x, 1.1, zomb.z, 0x22c55e, 10, 6);
+
+        // Drop Scrap Crystal
+        const dropMesh = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.42, 0),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+        );
+        dropMesh.position.set(zomb.x, 0.6, zomb.z);
+        scene.add(dropMesh);
+        pickups.push({ x: zomb.x, z: zomb.z, val: zomb.scrap, mesh: dropMesh, life: 22 });
+      }
+    }
+
+    // ==========================================
+    // MAIN GAME LOOP
+    // ==========================================
+    let lastTime = performance.now();
+
+    function update(dt) {
+      if (!state.running) return;
+
+      const p = state.player;
+      p.fireCd = Math.max(0, p.fireCd - dt);
+      p.dashCd = Math.max(0, p.dashCd - dt);
+
+      if (p.reloading > 0) {
+        p.reloading -= dt;
+        if (p.reloading <= 0) {
+          const w = WEAPONS[p.weaponIdx];
+          w.mag = w.maxMag;
+          updateHUD();
+        }
+      }
+
+      // Keyboard Yaw Rotation Support (Q / E or Left / Right Arrows)
+      if (keys['KeyQ'] || keys['ArrowLeft']) p.yaw += 2.3 * dt;
+      if (keys['KeyE'] || keys['ArrowRight']) p.yaw -= 2.3 * dt;
+
+      // Player Movement relative to yaw
+      let moveF = 0, moveR = 0;
+      if (keys['KeyW'] || keys['ArrowUp']) moveF += 1;
+      if (keys['KeyS'] || keys['ArrowDown']) moveF -= 1;
+      if (keys['KeyD']) moveR += 1;
+      if (keys['KeyA']) moveR -= 1;
+
+      if (moveF !== 0 || moveR !== 0) {
+        const len = Math.hypot(moveF, moveR);
+        moveF /= len; moveR /= len;
+        const sin = Math.sin(p.yaw), cos = Math.cos(p.yaw);
+        const vx = (-sin * moveF + cos * moveR) * p.speed;
+        const vz = (-cos * moveF - sin * moveR) * p.speed;
+        p.x = Math.max(-32, Math.min(32, p.x + vx * dt));
+        p.z = Math.max(-32, Math.min(32, p.z + vz * dt));
+      }
+
+      playerGroup.position.set(p.x, 0, p.z);
+      playerGroup.rotation.y = p.yaw + Math.PI;
+
+      // Over-the-shoulder 3D Camera
+      const camDist = 6.4;
+      const rightOffset = 1.15;
+      const camX = p.x + Math.sin(p.yaw) * camDist + Math.cos(p.yaw) * rightOffset;
+      const camZ = p.z + Math.cos(p.yaw) * camDist - Math.sin(p.yaw) * rightOffset;
+      const camY = 3.6 + p.pitch * 3.0;
+      camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 14 * dt);
+
+      const lookX = p.x - Math.sin(p.yaw) * 14 + Math.cos(p.yaw) * 0.6;
+      const lookZ = p.z - Math.cos(p.yaw) * 14 - Math.sin(p.yaw) * 0.6;
+      camera.lookAt(lookX, 1.5 - p.pitch * 3.5, lookZ);
+
+      // Firing
+      if (mouseDown || keys['Space']) {
+        firePlayerWeapon();
+      }
+
+      // Rotate Core Crystal
+      coreCrystal.rotation.y += 1.6 * dt;
+      coreCrystal.position.y = 2.6 + Math.sin(performance.now() * 0.004) * 0.2;
+
+      // Wave Spawning
+      if (state.zombiesToSpawn > 0) {
+        state.spawnTimer -= dt;
+        if (state.spawnTimer <= 0) {
+          spawnZombie();
+          state.zombiesToSpawn--;
+          state.spawnTimer = Math.max(0.35, 1.35 - state.wave * 0.08);
+        }
+      } else if (zombies.length === 0) {
+        if (state.wavePause <= 0) {
+          state.wavePause = 4.0;
+          showBanner(`WAVE ${state.wave} CLEARED! PREPARE DEFENSES`, '#22c55e');
+        } else {
+          state.wavePause -= dt;
+          if (state.wavePause <= 0) {
+            startWave(state.wave + 1);
+          }
+        }
+      }
+
+      // Auto-Turrets AI
+      turretPads.forEach(pad => {
+        if (pad.level === 0) return;
+        pad.cooldown = Math.max(0, pad.cooldown - dt);
+        let nearest = null, bestD = 24 + pad.level * 4;
+        zombies.forEach(z => {
+          if (z.dead) return;
+          const d = Math.hypot(z.x - pad.x, z.z - pad.z);
+          if (d < bestD) { bestD = d; nearest = z; }
+        });
+        if (nearest && pad.rotator) {
+          const ang = Math.atan2(nearest.x - pad.x, nearest.z - pad.z);
+          pad.rotator.rotation.y = ang;
+          if (pad.cooldown <= 0) {
+            pad.cooldown = Math.max(0.18, 0.55 - pad.level * 0.12);
+            const vx = Math.sin(ang) * 52;
+            const vz = Math.cos(ang) * 52;
+            spawnBullet(pad.x, 1.8, pad.z, vx, vz, 16 + pad.level * 12, 0x38bdf8, false, false, true);
+            AudioSys.turret();
+          }
+        }
+      });
+
+      // Bullets Update
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        b.x += b.vx * dt;
+        b.z += b.vz * dt;
+        b.life -= dt;
+        b.mesh.position.set(b.x, b.y, b.z);
+
+        let remove = b.life <= 0;
+
+        // Check Barrels
+        for (let k = 0; k < barrels.length; k++) {
+          const br = barrels[k];
+          if (br.hp > 0 && Math.hypot(b.x - br.x, b.z - br.z) < 0.95) {
+            br.hp -= b.dmg;
+            if (br.hp <= 0) {
+              scene.remove(br.mesh);
+              triggerExplosion(br.x, br.z, 8.5, 220);
+            }
+            if (!b.pierce) remove = true;
+            break;
+          }
+        }
+
+        // Check Zombies
+        if (!remove) {
+          for (let j = 0; j < zombies.length; j++) {
+            const z = zombies[j];
+            if (z.dead || b.hitIds.has(z.id)) continue;
+            if (Math.hypot(b.x - z.x, b.z - z.z) < 0.85 * z.scale) {
+              b.hitIds.add(z.id);
+              if (b.explosive) {
+                triggerExplosion(b.x, b.z, 6.2, b.dmg);
+                remove = true;
+              } else {
+                damageZombie(z, b.dmg);
+                if (!b.pierce) remove = true;
+              }
+              break;
+            }
+          }
+        }
+
+        if (remove) {
+          scene.remove(b.mesh);
+          bullets.splice(i, 1);
+        }
+      }
+
+      // Zombies Update
+      for (let i = zombies.length - 1; i >= 0; i--) {
+        const z = zombies[i];
+        if (z.dead) { zombies.splice(i, 1); continue; }
+        z.atkCd = Math.max(0, z.atkCd - dt);
+
+        // Target player if close, otherwise Generator Core
+        const distPlayer = Math.hypot(p.x - z.x, p.z - z.z);
+        const targetX = distPlayer < 12 ? p.x : 0;
+        const targetZ = distPlayer < 12 ? p.z : 0;
+        const distTarget = Math.hypot(targetX - z.x, targetZ - z.z);
+
+        const ang = Math.atan2(targetX - z.x, targetZ - z.z);
+        z.mesh.rotation.y = ang;
+
+        // Spitter ranged acid attack
+        if (z.type === 'spitter' && distTarget < 19 && distTarget > 6) {
+          if (z.atkCd <= 0) {
+            z.atkCd = 2.4;
+            const acidMesh = new THREE.Mesh(
+              new THREE.SphereGeometry(0.26, 8, 8),
+              new THREE.MeshBasicMaterial({ color: 0xc084fc })
+            );
+            acidMesh.position.set(z.x, 1.4, z.z);
+            scene.add(acidMesh);
+            enemyProjectiles.push({
+              x: z.x, z: z.z,
+              vx: Math.sin(ang) * 18, vz: Math.cos(ang) * 18,
+              dmg: z.dmg, life: 1.8, mesh: acidMesh
+            });
+          }
+        } else if (distTarget > 1.7) {
+          const nextX = z.x + Math.sin(ang) * z.speed * dt;
+          const nextZ = z.z + Math.cos(ang) * z.speed * dt;
+
+          // Check Barricade Blocking
+          let blockedBy = null;
+          for (let bIdx = 0; bIdx < barricades.length; bIdx++) {
+            const b = barricades[bIdx];
+            if (b.hp <= 0) continue;
+            const dx = Math.abs(nextX - b.x);
+            const dz = Math.abs(nextZ - b.z);
+            const hit = b.rotY === 0 ? (dx < 3.8 && dz < 0.9) : (dx < 0.9 && dz < 3.8);
+            if (hit) { blockedBy = b; break; }
+          }
+
+          if (blockedBy) {
+            if (z.atkCd <= 0) {
+              z.atkCd = 1.05;
+              blockedBy.hp -= z.dmg;
+              if (blockedBy.hp <= 0) {
+                blockedBy.hp = 0;
+                blockedBy.mesh.visible = false;
+                showBanner('BARRICADE BREACHED!', '#ef4444');
+              }
+            }
+          } else {
+            z.x = nextX;
+            z.z = nextZ;
+            z.mesh.position.set(z.x, Math.abs(Math.sin(performance.now() * 0.008 + z.id)) * 0.12, z.z);
+          }
+        } else {
+          // Melee attack Player or Core
+          if (z.atkCd <= 0) {
+            z.atkCd = 1.1;
+            if (distPlayer < 2.2) {
+              p.hp = Math.max(0, p.hp - z.dmg);
+              flashDamage();
+            } else {
+              state.coreHp = Math.max(0, state.coreHp - z.dmg);
+            }
+          }
+        }
+      }
+
+      // Enemy Acid Projectiles
+      for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
+        const ep = enemyProjectiles[i];
+        ep.x += ep.vx * dt;
+        ep.z += ep.vz * dt;
+        ep.life -= dt;
+        ep.mesh.position.set(ep.x, 1.3, ep.z);
+
+        let hit = ep.life <= 0;
+        if (Math.hypot(ep.x - p.x, ep.z - p.z) < 0.9) {
+          p.hp = Math.max(0, p.hp - ep.dmg);
+          flashDamage();
+          hit = true;
+        } else if (Math.hypot(ep.x, ep.z) < 2.2) {
+          state.coreHp = Math.max(0, state.coreHp - ep.dmg);
+          hit = true;
+        }
+        if (hit) {
+          scene.remove(ep.mesh);
+          enemyProjectiles.splice(i, 1);
+        }
+      }
+
+      // Pickups (Magnetic pull + collection)
+      for (let i = pickups.length - 1; i >= 0; i--) {
+        const pk = pickups[i];
+        pk.life -= dt;
+        pk.mesh.rotation.y += 3 * dt;
+        const d = Math.hypot(p.x - pk.x, p.z - pk.z);
+        if (d < 6.5) {
+          pk.x += ((p.x - pk.x) / d) * 14 * dt;
+          pk.z += ((p.z - pk.z) / d) * 14 * dt;
+          pk.mesh.position.set(pk.x, 0.6, pk.z);
+        }
+        if (d < 1.2) {
+          state.scrap += pk.val;
+          AudioSys.pickup();
+          scene.remove(pk.mesh);
+          pickups.splice(i, 1);
+        } else if (pk.life <= 0) {
+          scene.remove(pk.mesh);
+          pickups.splice(i, 1);
+        }
+      }
+
+      // Particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.life -= dt;
+        pt.vy -= 14 * dt;
+        pt.mesh.position.x += pt.vx * dt;
+        pt.mesh.position.y += pt.vy * dt;
+        pt.mesh.position.z += pt.vz * dt;
+        if (pt.life <= 0) {
+          scene.remove(pt.mesh);
+          particles.splice(i, 1);
+        }
+      }
+
+      // Contextual Action Prompts
+      const promptEl = document.getElementById('actionPrompt');
+      const nearB = getNearestBarricade();
+      const nearT = getNearestTurretPad();
+      if (nearB) {
+        if (nearB.hp < nearB.maxHp) {
+          promptEl.textContent = `Press [F] to Repair Barricade (25 Scrap) — HP: ${Math.ceil(nearB.hp)}/${nearB.maxHp}`;
+          promptEl.style.display = 'block';
+        } else if (nearB.level < 3) {
+          promptEl.textContent = `Press [F] to Reinforce Barricade to Lvl ${nearB.level + 1} (${80 * nearB.level} Scrap)`;
+          promptEl.style.display = 'block';
+        } else {
+          promptEl.style.display = 'none';
+        }
+      } else if (nearT && nearT.level < 3) {
+        const cost = nearT.level === 0 ? 100 : 140 * nearT.level;
+        promptEl.textContent = nearT.level === 0
+          ? `Press [T] to Deploy Auto-Turret (${cost} Scrap)`
+          : `Press [T] to Upgrade Turret to Lvl ${nearT.level + 1} (${cost} Scrap)`;
+        promptEl.style.display = 'block';
+      } else {
+        promptEl.style.display = 'none';
+      }
+
+      updateHUD();
+
+      // Check Game Over
+      if (p.hp <= 0 || state.coreHp <= 0) {
+        endGame();
+      }
+    }
+
+    function updateHUD() {
+      const p = state.player;
+      const w = WEAPONS[p.weaponIdx];
+      document.getElementById('waveText').textContent = `WAVE ${state.wave}`;
+      document.getElementById('zombiesLeftText').textContent = `Zombies Remaining: ${zombies.length + state.zombiesToSpawn}`;
+      document.getElementById('scrapText').textContent = state.scrap;
+      document.getElementById('killsText').textContent = state.kills;
+      document.getElementById('scoreText').textContent = state.score;
+
+      document.getElementById('hpNum').textContent = `${Math.ceil(p.hp)} / ${p.maxHp}`;
+      document.getElementById('hpFill').style.width = `${(p.hp / p.maxHp) * 100}%`;
+
+      document.getElementById('coreNum').textContent = `${Math.ceil(state.coreHp)} / ${state.coreMaxHp}`;
+      document.getElementById('coreFill').style.width = `${(state.coreHp / state.coreMaxHp) * 100}%`;
+
+      document.getElementById('ammoText').textContent = p.reloading > 0 ? 'RELOADING...' : `${w.mag} / ${w.maxMag}`;
+      document.getElementById('weaponHint').textContent = `[R] Reload • [U] Upgrade (${100 * w.level} Scrap)`;
+
+      WEAPONS.forEach((wp, idx) => {
+        const slot = document.querySelector(`.w-slot[data-idx="${idx}"]`);
+        slot.classList.toggle('active', idx === p.weaponIdx);
+        slot.classList.toggle('locked', !wp.unlocked);
+        document.getElementById(`lvl${idx}`).textContent = wp.unlocked ? `LVL ${wp.level}` : `LOCKED (${wp.unlockCost})`;
+      });
+    }
+
+    function resetGame() {
+      zombies.forEach(z => scene.remove(z.mesh));
+      bullets.forEach(b => scene.remove(b.mesh));
+      enemyProjectiles.forEach(e => scene.remove(e.mesh));
+      pickups.forEach(pk => scene.remove(pk.mesh));
+      particles.forEach(pt => scene.remove(pt.mesh));
+      zombies = []; bullets = []; enemyProjectiles = []; pickups = []; particles = [];
+
+      barricades.forEach(b => {
+        b.hp = 250; b.maxHp = 250; b.level = 1; b.mesh.visible = true;
+        b.beams.forEach(bm => bm.material.color.setHex(0xb45309));
+      });
+      turretPads.forEach(t => {
+        if (t.headMesh) scene.remove(t.headMesh);
+        t.headMesh = null; t.level = 0; t.cooldown = 0;
+      });
+
+      WEAPONS[0] = { name: 'M4 Carbine', unlocked: true, unlockCost: 0, level: 1, dmg: 26, rate: 0.13, mag: 32, maxMag: 32, spread: 0.03, pellets: 1, speed: 58, color: 0xfbbf24 };
+      WEAPONS[1] = { name: 'Breacher-12', unlocked: false, unlockCost: 150, level: 1, dmg: 22, rate: 0.58, mag: 8, maxMag: 8, spread: 0.18, pellets: 6, speed: 48, color: 0xf97316 };
+      WEAPONS[2] = { name: 'Volt Piercer', unlocked: false, unlockCost: 300, level: 1, dmg: 115, rate: 0.65, mag: 6, maxMag: 6, spread: 0.005, pellets: 1, speed: 85, pierce: true, color: 0x38bdf8 };
+      WEAPONS[3] = { name: 'Hellfire AoE', unlocked: false, unlockCost: 500, level: 1, dmg: 145, rate: 0.85, mag: 4, maxMag: 4, spread: 0.02, pellets: 1, speed: 42, explosive: true, color: 0xef4444 };
+
+      state.scrap = 120;
+      state.kills = 0;
+      state.score = 0;
+      state.coreHp = 500;
+      state.wavePause = 0;
+      state.player.x = 0;
+      state.player.z = 4;
+      state.player.yaw = 0;
+      state.player.hp = 100;
+      state.player.weaponIdx = 0;
+      state.player.reloading = 0;
+
+      spawnBarrels();
+      startWave(1);
+    }
+
+    function startGame() {
+      AudioSys.init();
+      document.getElementById('startScreen').style.display = 'none';
+      document.getElementById('gameOverScreen').style.display = 'none';
+      document.getElementById('hud').style.display = 'flex';
+      document.getElementById('crosshair').style.display = 'block';
+      state.running = true;
+      resetGame();
+      if (canvas.requestPointerLock) canvas.requestPointerLock();
+    }
+
+    function endGame() {
+      state.running = false;
+      if (document.pointerLockElement) document.exitPointerLock();
+      document.getElementById('hud').style.display = 'none';
+      document.getElementById('crosshair').style.display = 'none';
+      document.getElementById('actionPrompt').style.display = 'none';
+      document.getElementById('finalStats').textContent =
+        `You survived ${state.wave} waves, eliminated ${state.kills} zombies, and scored ${state.score} points.`;
+      document.getElementById('gameOverScreen').style.display = 'flex';
+    }
+
+    document.getElementById('startBtn').addEventListener('click', startGame);
+    document.getElementById('restartBtn').addEventListener('click', startGame);
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      update(dt);
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
